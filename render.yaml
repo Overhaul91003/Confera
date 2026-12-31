@@ -4,6 +4,7 @@ services:
     name: confera
     runtime: docker
     plan: free
+    region: frankfurt # Same region as the database; it can't be changed after the first deploy.
     healthCheckPath: /healthz
     envVars:
       - { key: TRUST_PROXY, value: "1" }
