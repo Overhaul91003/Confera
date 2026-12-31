@@ -1,0 +1,104 @@
+# Self-hosted Confera: app, database, LiveKit, recording and HTTPS on one server.
+# Usage: docker compose -f infra/docker-compose.yml up -d --build
+name: confera
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?}
+      LIVEKIT_DOMAIN: ${LIVEKIT_DOMAIN:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [app, livekit]
+
+  app:
+    build: ..
+    restart: unless-stopped
+    environment:
+      APP_URL: https://${APP_DOMAIN}
+      TRUST_PROXY: "1"
+      DATABASE_URL: postgres://confera:${POSTGRES_PASSWORD:?}@postgres:5432/confera
+      LIVEKIT_URL: wss://${LIVEKIT_DOMAIN}
+      LIVEKIT_API_URL: http://livekit:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?}
+      RECORDINGS_DIR: /recordings
+      EGRESS_OUTPUT_DIR: /out
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+    volumes: ["recordings:/recordings:ro"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: confera
+      POSTGRES_DB: confera
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U confera"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  livekit:
+    image: livekit/livekit-server:latest
+    restart: unless-stopped
+    ports: ["7881:7881", "7882:7882/udp"]
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: true
+          # Lets the recorder connect directly instead of through the public address.
+          advertise_internal_ip: true
+        redis:
+          address: redis:6379
+        room:
+          auto_create: false
+        keys:
+          ${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}
+        webhook:
+          api_key: ${LIVEKIT_API_KEY}
+          urls: ["http://app:3000/api/livekit/webhook"]
+    depends_on: [redis]
+
+  # Egress doesn't run as root, so it needs to own the shared folder.
+  recordings-permissions:
+    image: busybox
+    command: ["chmod", "0777", "/out"]
+    volumes: ["recordings:/out"]
+
+  # Needs about 4 CPUs and 4 GB of memory while recording.
+  egress:
+    image: livekit/egress:latest
+    restart: unless-stopped
+    environment:
+      EGRESS_CONFIG_BODY: |
+        api_key: ${LIVEKIT_API_KEY}
+        api_secret: ${LIVEKIT_API_SECRET}
+        ws_url: ws://livekit:7880
+        insecure: true
+        redis:
+          address: redis:6379
+    volumes: ["recordings:/out"]
+    depends_on:
+      recordings-permissions: { condition: service_completed_successfully }
+      livekit: { condition: service_started }
+
+volumes:
+  caddy-data:
+  postgres-data:
+  recordings:
