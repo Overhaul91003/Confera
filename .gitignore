@@ -15,17 +15,18 @@ yarn-error.log*
 # → All env files
 **/.env
 **/.env.*
+!**/.env.example
 
 # → Coverage results
 **/coverage/
 
-# → Egress recordings & metadata
-livekit-egress/*.mp4
-livekit-egress/*.json
-livekit-egress/config.yaml      # keep your real config out of git
+# → Local LiveKit server and old recordings: kept on this computer only
+/livekit-egress/
+/Livekit-server-windows/
 
-# → Windows server binaries
-Livekit-server-windows/*.exe
-Livekit-server-windows/*.dll
-Livekit-server-windows/*.pdb
-Livekit-server-windows/livekit.yaml  # optionally ignore your real config
+# → Local database and test output
+.data/
+/recordings/
+test-results/
+playwright-report/
+*.tsbuildinfo

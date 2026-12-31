@@ -1,0 +1,46 @@
+# Local LiveKit with recording: replaces `npm run livekit` when you want the Record button to work.
+# Usage: npm run livekit:recording   (files appear in recordings/)
+name: confera-dev
+
+services:
+  # Carries messages between LiveKit and the recorder.
+  redis:
+    image: redis:7-alpine
+
+  livekit:
+    image: livekit/livekit-server:latest
+    ports: ["127.0.0.1:7880:7880", "127.0.0.1:7881:7881", "127.0.0.1:7882:7882/udp"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          # Browsers use 127.0.0.1; the recorder, in its own container, uses the internal address.
+          node_ip: 127.0.0.1
+          advertise_internal_ip: true
+          use_external_ip: false
+        redis:
+          address: redis:6379
+        room:
+          auto_create: false
+        keys:
+          devkey: local-development-secret-change-me
+        webhook:
+          api_key: devkey
+          urls: ["http://host.docker.internal:3000/api/livekit/webhook"]
+    depends_on: [redis]
+
+  egress:
+    image: livekit/egress:latest
+    environment:
+      EGRESS_CONFIG_BODY: |
+        api_key: devkey
+        api_secret: local-development-secret-change-me
+        ws_url: ws://livekit:7880
+        insecure: true
+        redis:
+          address: redis:6379
+    volumes: ["../recordings:/out"]
+    depends_on: [livekit]

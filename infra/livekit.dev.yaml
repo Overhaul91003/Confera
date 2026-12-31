@@ -1,0 +1,16 @@
+# Local development only. The key pair matches .env.example.
+port: 7880
+bind_addresses: ["127.0.0.1"]
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  use_external_ip: false
+  enable_loopback_candidate: true
+room:
+  # Rooms are only created by the API, so an old token cannot reopen an ended meeting.
+  auto_create: false
+keys:
+  devkey: local-development-secret-change-me
+webhook:
+  api_key: devkey
+  urls: ["http://127.0.0.1:3000/api/livekit/webhook"]

@@ -1,189 +1,107 @@
-# Confera (Video Conferening Web Application)
+# Confera
 
+Video meetings in the browser, built on [LiveKit](https://livekit.com). Hosts sign up; guests join from a link with just a name.
 
----
+![The home page: two discs that move together as you type a meeting code](docs/images/home.png)
 
-## Table of Contents
-1. [Project Overview](#project-overview)
-2. [Tech Stack](#tech-stack)
-3. [Architecture & Workflow](#architecture--workflow)
-4. [Folder Structure](#folder-structure)
-5. [Prerequisites](#prerequisites)
-6. [Setup & Installation](#setup--installation)
-7. [Usage](#usage)
-8. [Development Status](#development-status)
-9. [References](#references)
-10. [Future Improvements](#future-improvements)
+![A three-person call with chat open](docs/images/call.png)
 
----
+| Lobby | People and host controls | Phone |
+|---|---|---|
+| ![Lobby](docs/images/lobby.png) | ![People](docs/images/people.png) | ![Phone](docs/images/phone.png) |
 
-## Project Overview
-This monorepo contains a full-stack video conferencing web application built using the LiveKit media platform. It includes:
+## Features
 
-- **LiveKit Server** (Windows) in development mode, handling real-time audio/video routing.
-- **Egress Service** with Docker, generating composite MP4 recordings of meetings.
-- **Backend** (Node.js + Express) for room management, access token generation, and egress control.
-- **Frontend** (React) with LiveKit components for joining rooms, in-meeting controls, chat, virtual backgrounds, and history.
+- Video, audio and screen sharing, with light or strong background blur and an office background
+- Live chat that late joiners can read from the start
+- Host controls: mute, remove, record, end for everyone
+- A waiting room: hosts can approve guests, and it turns on by itself after someone is removed
+- Email confirmation and password reset
+- A recording indicator for everyone, and downloads for the host
+- Attendance history, correct even when someone just closes the tab
+- Works on desktop and phone browsers
 
+## How it works
 
----
-
-## Tech Stack
-- **LiveKit**
-  - Media Server (local dev mode)
-  - Egress Service (Docker container)
-  - `livekit-server-sdk` & `livekit-client`
-- **Backend**
-  - Node.js
-  - Express.js
-  - `dotenv`, `cors`, `axios`
-- **Frontend**
-  - React (v18)
-  - React Router (v7)
-  - LiveKit React Components & Styles
-  - MediaPipe (Selfie Segmentation) for background blur/virtual backgrounds
-  - LocalStorage for chat persistence & meeting history
-- **Containerization & Services**
-  - Docker (Redis, LiveKit Egress)
-- **Utilities**
-  - Custom hooks (`useLiveKitToken.js`)
-  - Utility functions for meeting history (`meetingHistory.js`)
-
----
-
-## Architecture & Workflow
-1. **Startup**
-   - Spin up Redis and LiveKit Egress via Docker.
-   - Launch LiveKit media server (Windows executable) in dev mode.
-   - Run backend server (`node server.js`) on port **3000**.
-   - Run React frontend (`npm start`) on port **3001**.
-
-2. **Room Management**
-   - **Backend** exposes `/createRoom`, `/rooms`, `/getToken`, `/deleteRoom`, and `/record` endpoints.
-   - **Frontend** allows users to create new rooms or join existing ones.
-
-3. **Token & Join Flow**
-   - After creating or selecting a room, the backend issues a JWT access token with appropriate grants.
-   - Frontend uses the token to connect to LiveKit.
-
-4. **In-Meeting Features**
-   - **Controls**: microphone, camera, screen share, leave.
-   - **Chat**: toggleable panel, messages stored in LocalStorage per room.
-   - **Background Effects**: blur & virtual background via MediaPipe + `@livekit/track-processors`.
-   - **Room Info**: participant list, connection quality, mute indicators.
-
-5. **Recording**
-   - Composite recording started/stopped via backend egress endpoints.
-   - Output `.mp4` and metadata `.json` files appear in `livekit-egress/`.
-
-6. **Meeting History**
-   - `meetingHistory.js` tracks join/leave times and durations in LocalStorage.
-   - Displayed on the meeting selection page.
-
----
-
-## Folder Structure
+```mermaid
+flowchart LR
+  B[Browser<br/>React] -- "/api (cookie session)" --> A[Express API]
+  B <-- "audio, video, chat delivery" --> L[LiveKit server]
+  A -- "tokens, moderation, chat broadcast" --> L
+  L -- "signed webhooks" --> A
+  A --> P[(PostgreSQL)]
+  L --> E[LiveKit Egress] --> S[(Recordings)]
+  A -- "download" --> S
 ```
-PROJECTS AND SERVER/
-├── livekit-egress/           # Egress config & recording outputs
-├── Livekit-server-windows/   # LiveKit server binary & config
-└── Project/
-    ├── livekit-backend/      # Node.js + Express backend (port 3000)
-    └── livekit-frontend/     # React frontend (port 3001)
-```  
 
-Detailed structure is maintained in this repo alongside this README.
+Some decisions worth knowing:
 
----
+- **Chat goes through the API, not between browsers.** The server knows who is sending, saves the message, then broadcasts it through LiveKit. Browsers have no permission to publish data, so nobody can pose as someone else.
+- **Guests get a key for one meeting.** It is stored hashed, only opens that meeting's chat, and stops working when the host removes them.
+- **The database prevents duplicate recordings.** A partial unique index allows one open recording per meeting, so simultaneous clicks can't start two.
+- **Attendance comes from LiveKit webhooks.** Signatures are verified, and repeated or late events don't corrupt the data.
+- **All LiveKit calls sit behind one interface** (`server/src/livekit.ts`), so API tests run without a media server.
 
-## Prerequisites
-- **Docker & Docker Desktop** (for Redis & Egress)
-- **Redis** (via Docker container)
-- **LiveKit Server** (Windows executable)
-- **Node.js** (v18 or later)
-- **npm** (v8 or later)
+## Run it locally
 
+You need Node.js 22 or later and a LiveKit server. On Windows, put `livekit-server.exe` from the [LiveKit releases](https://github.com/livekit/livekit/releases) in `Livekit-server-windows/`; on macOS or Linux, [install it](https://docs.livekit.io/transport/self-hosting/local/).
 
----
+```bash
+npm install
+cp .env.example .env
+npm run livekit     # terminal 1
+npm run dev         # terminal 2, then open http://localhost:5173
+```
 
-## Setup & Installation
-1. **Clone the repo**:
-   ```bash
-   git clone <your-repo-url>
-   cd "PROJECTS AND SERVER"
-   ```
+No database setup is needed: without `DATABASE_URL`, an embedded PostgreSQL stores data in `.data/`. Emails, such as password reset links, are printed in the terminal.
 
-2. **Egress & Redis**:
-   ```bash
-   cd livekit-egress
-   docker run -d --name livekit-redis -p 6379:6379 redis:6-alpine
-   docker run --rm \
-     --cap-add SYS_ADMIN \
-     -e EGRESS_CONFIG_FILE=/out/config.yaml \
-     -v ${PWD}:/out \
-     livekit/egress:latest
-   ```
+### Recording locally
 
-3. **LiveKit Media Server**:
-   ```powershell
-   cd ../Livekit-server-windows
-   .\livekit-server.exe --config .\livekit.yaml --bind 0.0.0.0
-   ```
+The Record button needs LiveKit's recorder, which runs in [Docker](https://www.docker.com/products/docker-desktop/) together with Redis. With Docker running, use this in terminal 1 **instead of** `npm run livekit`:
 
-4. **Backend**:
-   ```bash
-   cd ../Project/livekit-backend
-   npm install
-   node server.js
-   ```
+```bash
+npm run livekit:recording
+```
 
-5. **Frontend**:
-   ```bash
-   cd ../livekit-frontend
-   npm install
-   npm start   # opens on http://localhost:3001
-   ```
+Files are saved in `recordings/` and can be downloaded from the meeting's **Details** page.
 
----
+## Tests
 
-## Usage
-1. Navigate to `http://localhost:3001` in your browser.
-2. Create or join a room.
-3. Grant camera/microphone permissions.
-4. Use in-meeting controls, chat, and background effects.
-5. Start/stop recording as needed; find output in `livekit-egress/`.
-6. **Room persistence:** Rooms you create will stay alive (and visible in “Active Rooms”) for a short time after everyone leaves, then are automatically deleted after 10 minutes of inactivity.  
-7. **LAN-only demo:** This app is not deployed publicly—cross-device usage only works on machines connected to the **same LAN** (e.g. `http://192.168.1.35:3001`), not over the open internet.
+```bash
+npm test                    # API and unit tests
+npm run lint && npm run typecheck
+npx playwright install chromium
+npm run build && npm run test:e2e
+```
 
+The end-to-end tests put several real browsers in one call on a real LiveKit server. They check video, chat, moderation, attendance and phone layout. Set `TEST_DATABASE_URL` to also run the API tests that use a real PostgreSQL server; CI does this on every pull request.
 
----
+## Deploy
 
-## Development Status
-This project was built over 4 months and continues to evolve daily under active development.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for LiveKit Cloud with a hosted app, or everything on your own server with Docker Compose.
 
----
+## Project layout
 
-## References
+```
+server/   Express API; also serves the built web app
+web/      React app (Vite)
+e2e/      Playwright tests
+infra/    Docker Compose, Caddy and local LiveKit config
+```
 
-- [LiveKit Documentation](https://docs.livekit.io/home/)
-- [LiveKit Egress Service (GitHub)](https://github.com/livekit/egress)
-- [LiveKit Track Processors JS (GitHub)](https://github.com/livekit/track-processors-js)
+## Security
 
----
+- Passwords are hashed with scrypt; session, email-link and chat keys are stored only as hashes.
+- Every host action is checked on the server. Guests' LiveKit passes last 10 minutes and carry no admin rights.
+- Removing someone, or turning on guest approval, cancels every unused pass, so a spare one can't be used to slip back in.
+- Sign-in, sign-up, email, joining, chat and meeting creation are rate limited.
+- A strict Content Security Policy allows outside code from one folder only: the pinned background-effects library.
 
-## Future Improvements
-Planned future enhancements include:
+`server/test/security.test.ts` covers these rules.
 
-- **Role-Based Access Control**: Introduce Admin, Moderator, and Participant roles with granular permissions.
-- **Database Integration**: Persist chat history, meeting metadata, and user profiles using a database (e.g., MongoDB or PostgreSQL).
-- **Authentication & Authorization**: Add user authentication (OAuth, JWT) and secure room access via private keys or passwords.
-- **Automated Testing**: Implement unit, integration, and end-to-end tests (Jest, Cypress) for reliability.
-- **Continuous Integration / Deployment (CI/CD)**: Set up pipelines for automated builds, tests, and deployments.
-- **Scalability & Performance**: Optimize media server scaling (horizontal sharding, autoscaling), caching, and load balancing.
-- **Mobile Responsiveness**: Improve UI/UX for mobile browsers and potentially build native mobile clients.
-- **UI/UX Enhancements**: Add theming support, dark/light mode toggle, customizable layouts, and accessibility improvements.
-- **Expanded Egress Options**: Support additional recording formats, live streaming (RTMP), and cloud storage export.
-- **Analytics & Monitoring**: Integrate real-time analytics dashboards, logging, and monitoring (Prometheus, Grafana).
+## Known limits
 
----
-
+- Meetings hold up to 100 people by default (`MAX_PARTICIPANTS`). The largest one tested had 51, on a single laptop; the real limit depends on the LiveKit server.
+- An unconfirmed email address only shows a reminder; it doesn't block hosting.
+- Sign-up says when an email already has an account, which lets someone check whether an address is registered.
+- Rate limits are kept in memory, so they apply per server and reset when it restarts.
