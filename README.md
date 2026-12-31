@@ -2,6 +2,8 @@
 
 Video meetings in the browser, built on [LiveKit](https://livekit.com). Hosts sign up; guests join from a link with just a name.
 
+**[Open the live site](https://confera-ji0k.onrender.com)**. It runs on a free plan, so the first visit can take up to a minute to load. Recording and password reset emails are not set up there; both work when you run Confera yourself.
+
 ![The home page: two discs that move together as you type a meeting code](docs/images/home.png)
 
 ![A three-person call with chat open](docs/images/call.png)
