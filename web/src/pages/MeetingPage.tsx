@@ -35,6 +35,7 @@ export default function MeetingPage() {
   const [stage, setStage] = useState<Stage>({ name: 'lobby' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sameRoom, setSameRoom] = useState(false);
   useTitle(meeting?.title);
   const guard = useCallGuard(stage.name === 'call');
   const enterCall = useEffectEvent((join: JoinResult, choices: LocalUserChoices) => {
@@ -74,8 +75,9 @@ export default function MeetingPage() {
     };
   }, [code, waiting]);
 
-  async function join(choices: LocalUserChoices) {
+  async function join(picked: LocalUserChoices) {
     if (busy) return;
+    const choices = sameRoom ? { ...picked, audioEnabled: false } : picked;
     setBusy(true);
     setError('');
     try {
@@ -95,7 +97,7 @@ export default function MeetingPage() {
 
   if (stage.name === 'call') {
     return (
-      <MeetingRoom code={code} join={stage.join} choices={stage.choices} askToLeave={guard.asking} onStay={guard.stay}
+      <MeetingRoom code={code} join={stage.join} choices={stage.choices} startSilent={sameRoom} askToLeave={guard.asking} onStay={guard.stay}
         onLeave={(reason) => { guard.exit(); setStage(describeExit(reason)); }} />
     );
   }
@@ -139,6 +141,10 @@ export default function MeetingPage() {
         <h1>{meeting.title}</h1>
         <p>{meeting.isHost ? 'You’re the host.' : 'Check your camera and microphone, then join.'}</p>
         {error && <Alert>{error}</Alert>}
+        <label className="check">
+          <input type="checkbox" checked={sameRoom} onChange={(e) => setSameRoom(e.target.checked)} />
+          <span>Another device in this room is in the call <small>Joins with your microphone and the meeting sound off, so the two don’t echo.</small></span>
+        </label>
         <PreJoin
           defaults={{ username: user?.name ?? '', videoEnabled: true, audioEnabled: true }}
           persistUserChoices={false}

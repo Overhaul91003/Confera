@@ -193,3 +193,46 @@ test('Back, refresh and closing the tab ask before ending the call', async ({ br
     await expect(host.getByText('My meetings')).toBeVisible();
   });
 });
+
+test('joining with the spoken code, from a second device in the same room', async ({ browser }) => {
+  const host = await openPerson(browser, []);
+  const link = await hostMeeting(host, 'Same room');
+  const code = link.split('/m/')[1]!;
+  await expect(host.getByRole('button', { name: `Copy meeting code ${code}` })).toBeVisible();
+
+  const second = await openPerson(browser, []);
+  await second.goto('/');
+  await second.getByLabel('Meeting code or link').fill(code.replaceAll('-', '').toUpperCase());
+  await second.getByRole('button', { name: 'Join', exact: true }).click();
+  await second.getByLabel('Another device in this room is in the call').check();
+  await enter(second, 'My phone');
+  await expect.poll(() => playingVideos(host)).toBe(2);
+  await expect(second.getByRole('button', { name: 'Microphone' })).toHaveAttribute('aria-pressed', 'false');
+
+  /** Loudest sound arriving from others over two seconds; the test microphone beeps every second. */
+  const loudness = () => second.evaluate(async () => {
+    const context = new AudioContext();
+    const meters = [...document.querySelectorAll('audio')].filter((a) => a.srcObject && a.volume > 0).map((a) => {
+      const meter = context.createAnalyser();
+      context.createMediaStreamSource(a.srcObject as MediaStream).connect(meter);
+      return meter;
+    });
+    let loudest = 0;
+    const samples = new Float32Array(2048);
+    for (const until = Date.now() + 2000; Date.now() < until; await new Promise((done) => setTimeout(done, 30))) {
+      for (const meter of meters) {
+        meter.getFloatTimeDomainData(samples);
+        loudest = Math.max(loudest, ...samples.map(Math.abs));
+      }
+    }
+    await context.close();
+    return loudest;
+  });
+  const sound = second.getByRole('button', { name: 'Meeting sound' });
+  await expect(sound).toHaveAttribute('aria-pressed', 'false');
+  expect(await loudness()).toBeLessThan(0.01);
+  await sound.click();
+  await expect.poll(loudness).toBeGreaterThan(0.05);
+  await sound.click();
+  await expect.poll(loudness).toBeLessThan(0.01);
+});

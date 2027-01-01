@@ -15,9 +15,13 @@ export const formatTime = (iso: string) => new Date(iso).toLocaleTimeString([], 
 
 export const formatSize = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
 
-/** Accepts a code or a full meeting link. */
+/** Accepts a full meeting link or a code, including one heard aloud and typed without dashes. */
 export function readCode(input: string) {
   const text = input.trim().toLowerCase();
   const fromLink = /\/m\/([^/?#\s]+)/.exec(text)?.[1];
-  return fromLink ?? text.replace(/\s+/g, '-');
+  if (fromLink) return fromLink;
+  const letters = text.replace(/[\s-]+/g, '');
+  return /^[a-z0-9]{10}$/.test(letters)
+    ? `${letters.slice(0, 3)}-${letters.slice(3, 7)}-${letters.slice(7)}`
+    : text.replace(/\s+/g, '-');
 }

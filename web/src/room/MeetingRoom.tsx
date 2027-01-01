@@ -5,9 +5,9 @@ import {
   useParticipants, usePinnedTracks, useRoomContext, useTracks, type LocalUserChoices,
 } from '@livekit/components-react';
 import { Track, type DisconnectReason } from 'livekit-client';
-import { Circle, Image as ImageIcon, MessageSquare, PhoneOff, Settings, Square, Users, X } from 'lucide-react';
+import { Circle, Image as ImageIcon, MessageSquare, PhoneOff, Settings, Square, Users, Volume2, VolumeX, X } from 'lucide-react';
 import { api, errorText, type JoinResult } from '../api';
-import { ConfirmDialog } from '../ui';
+import { ConfirmDialog, MeetingCode } from '../ui';
 import { BackgroundPanel } from './BackgroundPanel';
 import { ChatPanel } from './ChatPanel';
 import { PeoplePanel } from './PeoplePanel';
@@ -20,6 +20,8 @@ interface RoomProps {
   code: string;
   join: JoinResult;
   choices: LocalUserChoices;
+  /** Join without playing the meeting, for a second device in the same room. */
+  startSilent: boolean;
   /** The person pressed Back, so check whether they meant to leave. */
   askToLeave: boolean;
   onStay: () => void;
@@ -29,8 +31,9 @@ interface RoomProps {
 // LiveKit would hang up as soon as the browser asks "Leave site?", even if the answer is no. We hang up on pagehide instead.
 const ROOM_OPTIONS = { adaptiveStream: true, dynacast: true, disconnectOnPageLeave: false };
 
-export function MeetingRoom({ code, join, choices, askToLeave, onStay, onLeave }: RoomProps) {
+export function MeetingRoom({ code, join, choices, startSilent, askToLeave, onStay, onLeave }: RoomProps) {
   const [notice, setNotice] = useState('');
+  const [soundOn, setSoundOn] = useState(!startSilent);
   return (
     <LiveKitRoom
       className="room"
@@ -44,9 +47,10 @@ export function MeetingRoom({ code, join, choices, askToLeave, onStay, onLeave }
       onError={(error) => { console.error(error); setNotice('There was a problem with the call. Check your connection.'); }}
       onMediaDeviceFailure={() => setNotice('We can’t use your camera or microphone. Check your browser’s permissions.')}
     >
-      <Stage code={code} join={join} notice={notice} setNotice={setNotice} />
+      <Stage code={code} join={join} notice={notice} setNotice={setNotice} soundOn={soundOn} setSoundOn={setSoundOn} />
       {askToLeave && <LeaveDialog isHost={join.role === 'host'} onStay={onStay} />}
-      <RoomAudioRenderer />
+      {/* Muting asks the server to stop sending sound; zero volume makes it instant. */}
+      <RoomAudioRenderer muted={!soundOn} volume={soundOn ? 1 : 0} />
       <ConnectionStateToast />
     </LiveKitRoom>
   );
@@ -112,8 +116,9 @@ function RecordButton({ code, run }: { code: string; run: (action: Promise<unkno
 type Panel = 'chat' | 'people' | 'background' | 'settings';
 const PANEL_TITLES: Record<Panel, string> = { chat: 'Chat', people: 'People', background: 'Background', settings: 'Settings' };
 
-function Stage({ code, join, notice, setNotice }: {
+function Stage({ code, join, notice, setNotice, soundOn, setSoundOn }: {
   code: string; join: JoinResult; notice: string; setNotice: (text: string) => void;
+  soundOn: boolean; setSoundOn: (on: boolean) => void;
 }) {
   const room = useRoomContext();
   const recording = useIsRecording();
@@ -156,12 +161,21 @@ function Stage({ code, join, notice, setNotice }: {
   }, [setNotice]);
   const runAndRefresh = (action: Promise<unknown>) => void run(action).then(refresh);
 
+  function toggleSound() {
+    setSoundOn(!soundOn);
+    // Two devices side by side howl unless one has both its sound and its microphone off.
+    if (soundOn && room.localParticipant.isMicrophoneEnabled) {
+      setNotice('Meeting sound is off. If another device in this room is in the call, turn this microphone off too.');
+    }
+  }
+
   const toggle = (name: Panel) => setPanel((current) => (current === name ? null : name));
 
   return (
     <>
       <header className="room-head">
         <h1>{join.title}</h1>
+        <MeetingCode code={code} />
         {recording && <span className="recording" role="status"><span className="dot" aria-hidden />Recording</span>}
       </header>
       {notice && (
@@ -201,6 +215,9 @@ function Stage({ code, join, notice, setNotice }: {
       <StartAudio label="Click to hear the meeting" className="button start-audio" />
       <footer className="controls">
         <TrackToggle source={Track.Source.Microphone} className="control" aria-label="Microphone" title="Microphone" />
+        <button className="control" data-lk-enabled={soundOn} aria-pressed={soundOn} aria-label="Meeting sound" title={soundOn ? 'Turn meeting sound off' : 'Turn meeting sound on'} onClick={toggleSound}>
+          {soundOn ? <Volume2 size={18} aria-hidden /> : <VolumeX size={18} aria-hidden />}
+        </button>
         <TrackToggle source={Track.Source.Camera} className="control" aria-label="Camera" title="Camera" />
         {'getDisplayMedia' in (navigator.mediaDevices ?? {}) && (
           <TrackToggle source={Track.Source.ScreenShare} className="control" aria-label="Share screen" title="Share screen"

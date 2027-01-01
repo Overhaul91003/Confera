@@ -25,6 +25,8 @@ describe('formatting', () => {
   });
   it('reads a code from a code or a link', () => {
     expect(readCode(' KDM-4tqz-9xw ')).toBe('kdm-4tqz-9xw');
+    expect(['kdm4tqz9xw', 'KDM 4TQZ 9XW', 'kdm - 4tqz - 9xw'].map(readCode)).toEqual(Array(3).fill('kdm-4tqz-9xw'));
+    expect(readCode('kdm-4t')).toBe('kdm-4t');
     expect(readCode('https://confera.example/m/kdm-4tqz-9xw?x=1')).toBe('kdm-4tqz-9xw');
   });
 });

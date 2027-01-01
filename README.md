@@ -2,18 +2,21 @@
 
 Video meetings in the browser, built on [LiveKit](https://livekit.com). Hosts sign up; guests join from a link with just a name.
 
-**[Open the live site](https://confera-ji0k.onrender.com)**. It runs on a free plan, so the first visit can take up to a minute to load. Recording and password reset emails are not set up there; both work when you run Confera yourself.
+**[Open the live site](https://confera-ji0k.onrender.com)**. It runs on a free plan, so the first visit can take up to a minute to load. Password reset emails are not set up there yet; they work when you run Confera yourself.
 
-![The home page: two discs that move together as you type a meeting code](docs/images/home.png)
+![A call between a laptop and a phone, with chat](docs/images/call.gif)
 
-![A three-person call with chat open](docs/images/call.png)
-
-| Lobby | People and host controls | Phone |
+| Before joining | People and host controls | On a phone |
 |---|---|---|
-| ![Lobby](docs/images/lobby.png) | ![People](docs/images/people.png) | ![Phone](docs/images/phone.png) |
+| ![Lobby](docs/images/lobby.png) | ![People panel](docs/images/people.png) | ![A call on a phone](docs/images/phone.png) |
+
+Join with a link, or type the meeting code on the home page. The two discs meet as the code is completed:
+
+![Typing a meeting code on the home page](docs/images/home.gif)
 
 ## Features
 
+- Join by link, or by a short meeting code shown at the top of every call
 - Video, audio and screen sharing, with light or strong background blur and an office background
 - Live chat that late joiners can read from the start
 - Host controls: mute, remove, record, end for everyone
@@ -21,6 +24,7 @@ Video meetings in the browser, built on [LiveKit](https://livekit.com). Hosts si
 - Email confirmation and password reset
 - A recording indicator for everyone, and downloads for the host
 - Attendance history, correct even when someone just closes the tab
+- A same-room option, so two devices side by side don't echo
 - Works on desktop and phone browsers
 
 ## How it works
@@ -36,7 +40,35 @@ flowchart LR
   A -- "download" --> S
 ```
 
-Some decisions worth knowing:
+1. The host signs in and creates a meeting. The API saves it and returns a link and a code.
+2. Someone joins. The API checks who they are, asks the host first if approval is on, and hands the browser a LiveKit pass that only opens that meeting.
+3. The browser connects straight to LiveKit for video and sound. Media never passes through the API, so a small server is enough.
+4. LiveKit tells the API who joined and left, using signed webhooks. That becomes the attendance list.
+
+### What runs the live site
+
+| Service | What it does | Why this one |
+|---|---|---|
+| [Render](https://render.com) | Runs the website and API as one container | Builds the `Dockerfile` and redeploys when `main` changes |
+| [Neon](https://neon.tech) | PostgreSQL: accounts, meetings, chat and attendance | Managed PostgreSQL, in the same region as the API |
+| [LiveKit Cloud](https://livekit.com) | Carries video and sound, and makes the recordings | Real-time media needs servers and open ports that web hosts don't offer |
+| [Backblaze B2](https://www.backblaze.com/cloud-storage) | Stores the recorded MP4 files in a private bucket | Works with the S3 API, which LiveKit Cloud needs for saving files |
+| [GitHub Actions](https://github.com/features/actions) | Runs the tests and builds the container | Checks every pull request and every change to `main` |
+
+None of these are tied to the code: the app needs only a PostgreSQL address, a LiveKit server and, for recording, S3-compatible storage or a folder.
+
+### How recording works
+
+![Part of a recording made on the live site, on a laptop and a phone](docs/images/recording.gif)
+
+1. The host clicks **Record**. The API checks that they are the host and asks LiveKit to start.
+2. LiveKit's recorder, called Egress, joins the call as a hidden viewer and films the grid. Everyone sees a **Recording** label.
+3. When the host stops, LiveKit saves the MP4 to the private bucket and tells the API it is ready.
+4. The host downloads it from **Details** through a link that expires after 5 minutes.
+
+**Docker is not needed to use the live site or to record there,** because LiveKit Cloud runs the recorder. The recorder needs Docker only when you run everything on your own computer. Render also uses the `Dockerfile`, but it builds that on its own servers.
+
+### Design decisions
 
 - **Chat goes through the API, not between browsers.** The server knows who is sending, saves the message, then broadcasts it through LiveKit. Browsers have no permission to publish data, so nobody can pose as someone else.
 - **Guests get a key for one meeting.** It is stored hashed, only opens that meeting's chat, and stops working when the host removes them.
@@ -76,7 +108,7 @@ npx playwright install chromium
 npm run build && npm run test:e2e
 ```
 
-The end-to-end tests put several real browsers in one call on a real LiveKit server. They check video, chat, moderation, attendance and phone layout. Set `TEST_DATABASE_URL` to also run the API tests that use a real PostgreSQL server; CI does this on every pull request.
+The end-to-end tests put several real browsers in one call on a real LiveKit server. They check video, chat, moderation, attendance, the Back button, same-room joining and phone layout. Set `TEST_DATABASE_URL` to also run the API tests that use a real PostgreSQL server; CI does this on every pull request.
 
 ## Deploy
 
@@ -104,6 +136,8 @@ infra/    Docker Compose, Caddy and local LiveKit config
 ## Known limits
 
 - Meetings hold up to 100 people by default (`MAX_PARTICIPANTS`). The largest one tested had 51, on a single laptop; the real limit depends on the LiveKit server.
+- Recording on the live site stops when LiveKit's free monthly minutes run out.
+- Two devices in the same room will howl unless one has both its microphone and the meeting sound off. Browsers can only cancel the echo of their own speaker.
 - An unconfirmed email address only shows a reminder; it doesn't block hosting.
 - Sign-up says when an email already has an account, which lets someone check whether an address is registered.
 - Rate limits are kept in memory, so they apply per server and reset when it restarts.

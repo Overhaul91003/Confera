@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, Link as LinkIcon } from 'lucide-react';
+import { Check, Copy, Link as LinkIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api, errorText } from './api';
 import { Discs } from './Discs';
@@ -66,6 +66,27 @@ export function CopyLink({ code, className = 'button quiet small' }: { code: str
     <button type="button" className={className} onClick={copy}>
       {state === 'copied' ? <Check size={16} aria-hidden /> : <LinkIcon size={16} aria-hidden />}
       <span aria-live="polite">{state === 'copied' ? 'Copied' : 'Copy link'}</span>
+    </button>
+  );
+}
+
+/** The code people can type on the home page; clicking copies it. */
+export function MeetingCode({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // The code is on screen, so it can still be read out or selected.
+    }
+  }
+  return (
+    <button type="button" className="meeting-code" onClick={copy} aria-label={`Copy meeting code ${code}`} title="Copy meeting code">
+      <span className="hide-small">Code</span><b className="code">{code}</b>
+      {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
+      <span className="sr-only" role="status">{copied ? 'Copied' : ''}</span>
     </button>
   );
 }
