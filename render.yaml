@@ -7,7 +7,8 @@ services:
     region: frankfurt # Same region as the database; it can't be changed after the first deploy.
     healthCheckPath: /healthz
     envVars:
-      - { key: TRUST_PROXY, value: "1" }
+      # Cloudflare and two Render proxies sit in front; with fewer, all visitors share one rate limit.
+      - { key: TRUST_PROXY, value: "3" }
       - { key: APP_URL, sync: false }
       - { key: DATABASE_URL, sync: false }
       - { key: LIVEKIT_URL, sync: false }
