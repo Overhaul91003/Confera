@@ -24,6 +24,10 @@ yarn-error.log*
 /livekit-egress/
 /Livekit-server-windows/
 
+# → Personal notes: never commit
+/my-login.txt
+/interview-notes.md
+
 # → Local database and test output
 .data/
 /recordings/

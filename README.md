@@ -133,6 +133,24 @@ infra/    Docker Compose, Caddy and local LiveKit config
 
 `server/test/security.test.ts` covers these rules.
 
+## Problems solved
+
+| Problem | How the cause was found | Fix |
+|---|---|---|
+| A call between a laptop and a phone howled loudly | The recording's sound was almost one pure tone that jumped between pitches. That is feedback: each microphone was picking up the other device's speaker, which browser echo cancelling can't remove. | A same-room option that joins with the microphone and meeting sound off, and a button to turn the sound off during a call |
+| Local recordings showed "Recording" but made no file | LiveKit's logs showed the recorder joining but never connecting to the media. LiveKit only offered it `127.0.0.1`, which inside a container means the container itself. | LiveKit now also offers its internal network address |
+| On the live site, all visitors shared one sign-in limit | The rate limit headers showed the same key for different visitors, and it matched a Render proxy's address | The app now trusts the right number of proxies, so it sees each visitor's own address |
+| A removed guest could keep a spare pass | An attack script joined twice, was removed once, and could still read the chat | Removing someone cancels every guest pass that isn't in use |
+
+## Using the live site
+
+Two things to know, both caused by the free hosting plan:
+
+| Problem | Why it happens | How to handle it |
+|---|---|---|
+| The first visit can take up to a minute | Render's free plan [puts the site to sleep](https://render.com/docs/free) after 15 minutes without visitors | Open the site a few minutes before a call or demo. A paid plan keeps it awake. |
+| Forgotten passwords can't be reset yet | Password reset is built and tested, but the live site has no email service connected. Render's free plan also blocks the usual email ports (25, 465 and 587). | Keep your password somewhere safe. To turn resets on, set `SMTP_URL` and `MAIL_FROM` using an email provider that offers another port, such as 2525. |
+
 ## Known limits
 
 - Meetings hold up to 100 people by default (`MAX_PARTICIPANTS`). The largest one tested had 51, on a single laptop; the real limit depends on the LiveKit server.

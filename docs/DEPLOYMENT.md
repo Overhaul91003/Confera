@@ -16,7 +16,7 @@ Good for a public demo: there is no media server to run. Check each provider's c
 
 4. **Webhook:** in the LiveKit project settings, add a webhook to `https://<your app>/api/livekit/webhook`, signed with the same API key. Attendance stays empty without it.
 5. **Recording (optional):** create a private bucket on S3-compatible storage such as Backblaze B2 or Cloudflare R2, with a key that can read and write only that bucket. Then set `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`. LiveKit Cloud can't save recordings anywhere else. `S3_ENDPOINT` must start with `https://`.
-6. **Email (needed for password reset):** set `SMTP_URL` (for example `smtps://user:password@smtp.example.com`) and `MAIL_FROM` from any email provider. Check that your host allows outgoing SMTP; some free plans block it. Without this, people can't reset their passwords.
+6. **Email (needed for password reset):** set `SMTP_URL` (for example `smtps://user:password@smtp.example.com`) and `MAIL_FROM` from any email provider. Render's free plan blocks ports 25, 465 and 587, so use a provider that offers another port, such as 2525. Without this, people can't reset their passwords.
 
 If `APP_URL` doesn't exactly match the address in the browser, sign-in fails with "Cross-origin request refused".
 
